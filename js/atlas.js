@@ -29,9 +29,19 @@ async function play(name,formula,arp,continuation=false){
  const timing=playbackTiming(),now=continuation?Math.max(ctx.currentTime+.005,nextAudioTime):ctx.currentTime+.03;
  nextAudioTime=now+(arp?notes.length*timing.step:timing.chord);scheduleAuto();
  status.textContent=`Hearing ${keys[keyIndex][0]} ${name}`;
+ const root=keys[keyIndex][1], isChord=mode==='chords';
+ const label=keys[keyIndex][0]+' '+(isChord?(names[name]||name):name);
+ const pianoTones=notes.map(tone=>({pitch:root+tone.p,label:voicedNote(tone),degree:tone.s}));
  if(arp&&!legatoVoice){const oscillator=ctx.createOscillator(),gain=ctx.createGain();oscillator.type=document.querySelector('#voice').value;gain.gain.setValueAtTime(0,now);oscillator.connect(gain);gain.connect(ctx.destination);oscillator.start(now);nodes.push(oscillator);oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};legatoVoice={oscillator,gain}}
  notes.forEach((note,i)=>{const o=arp?null:ctx.createOscillator(),g=arp?null:ctx.createGain(),t=now+(arp?i*timing.step:0),duration=arp?timing.step:timing.chord;
  const frequency=130.81278265*2**((keys[keyIndex][1]+note.p)/12),volume=Number(document.querySelector('#volume').value);
+ if(arp||i===0){
+   const timer=setTimeout(()=>{
+     timers=timers.filter(id=>id!==timer);
+     showPiano(label,pianoTones,isChord,arp?[i]:pianoTones.map((_,index)=>index));
+   },Math.max(0,(t-ctx.currentTime)*1000));
+   timers.push(timer);
+ }
  if(arp){const {oscillator,gain}=legatoVoice;oscillator.frequency.setValueAtTime(frequency,t);const level=volume*.7;gain.gain.setTargetAtTime(level*(i===0?1:.88),t,.006);}
  else{o.type=document.querySelector('#voice').value;o.frequency.value=frequency;const level=volume/Math.sqrt(notes.length),release=.04;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+.008);g.gain.setValueAtTime(level,t+duration);g.gain.linearRampToValueAtTime(0,t+duration+release);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+duration+release+.01);nodes.push(o);o.onended=()=>{o.disconnect();g.disconnect();nodes=nodes.filter(n=>n!==o)}}
  const timer=setTimeout(()=>{timers=timers.filter(id=>id!==timer);document.querySelectorAll('.sounding').forEach(el=>el.classList.remove('sounding'));const selected=document.querySelector('tr.selected');if(!selected)return;const tones=selected.querySelectorAll('[data-tone]');if(arp){const tone=tones[i%tones.length];if(tone)tone.classList.add('sounding')}else tones.forEach(tone=>tone.classList.add('sounding'))},Math.max(0,(t-ctx.currentTime)*1000));timers.push(timer);
@@ -99,3 +109,63 @@ function syncPhoneLayout(){const phone=window.matchMedia('(max-width: 600px)').m
 if(typeof window!=='undefined'){syncPhoneLayout();window.matchMedia('(max-width: 600px)').addEventListener('change',syncPhoneLayout);document.querySelector('#sound-toggle').addEventListener('click',syncPhoneLayout)}
 
 document.querySelector('#desktop-bring-in').onclick=commitQueue;
+
+function showPiano(label,tones,isChord,sounding=[]){
+  const panel=document.querySelector('#atlas-piano');
+  if(!panel)return;
+  const pitches=new Map(tones.map((tone,index)=>[tone.pitch,{...tone,index}]));
+  const whiteSteps=[0,2,4,5,7,9,11];
+  const low=tones[0].pitch, high=tones.at(-1).pitch;
+  const whites=[];
+  for(let pitch=Math.floor(low/12)*12;pitch<=Math.max(high,low+11)+1;pitch++){
+    if(whiteSteps.includes((pitch%12+12)%12))whites.push(pitch);
+  }
+  const title=document.createElement('figcaption');
+  const notes=tones.map(tone=>tone.label).join(' · ');
+  title.textContent=label+'  /  '+notes+(isChord?'  /  '+tones.map(tone=>tone.degree.replaceAll('b','♭').replaceAll('#','♯')).join(' '):'');
+  const keyboard=document.createElement('div');
+  keyboard.className='atlas-keys';
+  keyboard.setAttribute('aria-hidden','true');
+  keyboard.style.setProperty('--key-count',whites.length);
+  function addKey(pitch,black,position){
+    const key=document.createElement('span'), tone=pitches.get(pitch);
+    key.className=black?'atlas-black':'atlas-white';
+    if(black)key.style.left=100*position/whites.length+'%';
+    if(tone){
+      key.textContent=tone.label;
+      key.classList.add('atlas-tone');
+      if(isChord&&tone.index===0)key.classList.add('atlas-bass');
+      if(sounding.includes(tone.index))key.classList.add('sounding');
+    }
+    keyboard.append(key);
+  }
+  whites.forEach(pitch=>addKey(pitch,false,0));
+  whites.forEach((pitch,index)=>{
+    if(whites[index+1]===pitch+2)addKey(pitch+1,true,index+1);
+  });
+  panel.replaceChildren(title,keyboard);
+}
+
+if(typeof window!=='undefined'){
+  const panel=document.createElement('figure');
+  panel.id='atlas-piano';
+  const phone=window.matchMedia('(max-width: 600px)');
+  function placePiano(){
+    document.querySelector(phone.matches?'.cue-panel':'main > .wrap').before(panel);
+  }
+  placePiano();
+  phone.addEventListener('change',placePiano);
+  const renderAtlas=render;
+  function previewPiano(){
+    const [name,formula]=currentRows()[Math.max(0,selectedIndex)];
+    const isChord=mode==='chords';
+    const tones=isChord?voicing(formula):scalePass(formula,scaleDegree);
+    showPiano(keys[keyIndex][0]+' '+(isChord?(names[name]||name):name),
+      tones.map(tone=>({pitch:keys[keyIndex][1]+tone.p,label:voicedNote(tone),degree:tone.s})),isChord);
+  }
+  render=function(){
+    renderAtlas();
+    if(!autoRunning||!soundEnabled||selectedIndex<0)previewPiano();
+  };
+  previewPiano();
+}
