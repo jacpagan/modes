@@ -162,12 +162,26 @@ if(typeof window!=='undefined'){
   panel.id='atlas-piano';
   const phone=window.matchMedia('(max-width: 600px)');
   const volumeControl=document.querySelector('.atlas-volume');
+  const dock=document.querySelector('.listening-dock');
+  const pianoRow=document.createElement('tr');
+  pianoRow.className='atlas-piano-row';
+  const cell=document.createElement('td');
+  cell.colSpan=3;
+  cell.append(panel);
+  pianoRow.append(cell);
   function placePiano(){
-    document.querySelector(phone.matches?'.cue-panel':'main > .wrap').before(panel);
-    document.querySelector(phone.matches?'#atlas-piano':'.settings').before(volumeControl);
+    const row=document.querySelector('tr.selected')||document.querySelector('tr[data-row="0"]');
+    row?.after(pianoRow);
+  }
+  function placeVolume(){
+    document.querySelector(phone.matches?'.cue-panel':'.settings').before(volumeControl);
   }
   placePiano();
-  phone.addEventListener('change',placePiano);
+  placeVolume();
+  phone.addEventListener('change',placeVolume);
+  new ResizeObserver(()=>{
+    document.documentElement.style.setProperty('--atlas-dock-height',dock.offsetHeight+'px');
+  }).observe(dock);
   const renderAtlas=render;
   function previewPiano(){
     const [name,formula]=currentRows()[Math.max(0,selectedIndex)];
@@ -178,6 +192,7 @@ if(typeof window!=='undefined'){
   }
   render=function(){
     renderAtlas();
+    placePiano();
     if(!autoRunning||!soundEnabled||selectedIndex<0)previewPiano();
   };
   previewPiano();
