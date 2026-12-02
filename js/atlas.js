@@ -22,9 +22,20 @@ function updateLesson(){const control=document.querySelector('#inversion'),lesso
 let nextAudioTime=0,audioGeneration=0,legatoVoice=null;
 let ctx,nodes=[],timers=[],mode='chords';const status=document.querySelector('#status');function stop(){audioGeneration++;nextAudioTime=0;legatoVoice=null;document.querySelectorAll('.sounding').forEach(el=>el.classList.remove('sounding'));nodes.forEach(n=>{try{n.stop()}catch{}});nodes=[];timers.forEach(clearTimeout);timers=[];status.textContent='Stopped.'}
 function playbackTiming(){const pace=Number(document.querySelector('#pace').value);return pace<=900?{step:.12,note:.18,chord:.65}:pace<=1600?{step:.20,note:.28,chord:1.1}:{step:.32,note:.42,chord:1.8}}
+let atlasOutput;
+function syncAtlasVolume(){
+  if(atlasOutput)atlasOutput.gain.setTargetAtTime(Number(document.querySelector('#volume').value),ctx.currentTime,.012);
+}
+document.querySelector('#volume').addEventListener('input',syncAtlasVolume);
+
 async function play(name,formula,arp,continuation=false){
  if(!continuation)stop();const generation=audioGeneration;
  try{ctx??=new AudioContext();await ctx.resume();if(generation!==audioGeneration)return;
+ if(!atlasOutput){
+   atlasOutput=ctx.createGain();
+   atlasOutput.gain.value=Number(document.querySelector('#volume').value);
+   atlasOutput.connect(ctx.destination);
+ }
  arp=arp||sweepActive();const notes=mode==='scales'?scalePass(formula,document.querySelector('#auto-mode').value==='degrees'?scaleDegree:0):voicing(formula);
  const timing=playbackTiming(),now=continuation?Math.max(ctx.currentTime+.005,nextAudioTime):ctx.currentTime+.03;
  nextAudioTime=now+(arp?notes.length*timing.step:timing.chord);scheduleAuto();
@@ -32,9 +43,9 @@ async function play(name,formula,arp,continuation=false){
  const root=keys[keyIndex][1], isChord=mode==='chords';
  const label=keys[keyIndex][0]+' '+(isChord?(names[name]||name):name);
  const pianoTones=notes.map(tone=>({pitch:root+tone.p,label:voicedNote(tone),degree:tone.s}));
- if(arp&&!legatoVoice){const oscillator=ctx.createOscillator(),gain=ctx.createGain();oscillator.type=document.querySelector('#voice').value;gain.gain.setValueAtTime(0,now);oscillator.connect(gain);gain.connect(ctx.destination);oscillator.start(now);nodes.push(oscillator);oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};legatoVoice={oscillator,gain}}
+ if(arp&&!legatoVoice){const oscillator=ctx.createOscillator(),gain=ctx.createGain();oscillator.type=document.querySelector('#voice').value;gain.gain.setValueAtTime(0,now);oscillator.connect(gain);gain.connect(atlasOutput);oscillator.start(now);nodes.push(oscillator);oscillator.onended=()=>{oscillator.disconnect();gain.disconnect()};legatoVoice={oscillator,gain}}
  notes.forEach((note,i)=>{const o=arp?null:ctx.createOscillator(),g=arp?null:ctx.createGain(),t=now+(arp?i*timing.step:0),duration=arp?timing.step:timing.chord;
- const frequency=130.81278265*2**((keys[keyIndex][1]+note.p)/12),volume=Number(document.querySelector('#volume').value);
+ const frequency=130.81278265*2**((keys[keyIndex][1]+note.p)/12);
  if(arp||i===0){
    const timer=setTimeout(()=>{
      timers=timers.filter(id=>id!==timer);
@@ -42,8 +53,8 @@ async function play(name,formula,arp,continuation=false){
    },Math.max(0,(t-ctx.currentTime)*1000));
    timers.push(timer);
  }
- if(arp){const {oscillator,gain}=legatoVoice;oscillator.frequency.setValueAtTime(frequency,t);const level=volume*.7;gain.gain.setTargetAtTime(level*(i===0?1:.88),t,.006);}
- else{o.type=document.querySelector('#voice').value;o.frequency.value=frequency;const level=volume/Math.sqrt(notes.length),release=.04;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+.008);g.gain.setValueAtTime(level,t+duration);g.gain.linearRampToValueAtTime(0,t+duration+release);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+duration+release+.01);nodes.push(o);o.onended=()=>{o.disconnect();g.disconnect();nodes=nodes.filter(n=>n!==o)}}
+ if(arp){const {oscillator,gain}=legatoVoice;oscillator.frequency.setValueAtTime(frequency,t);const level=.7;gain.gain.setTargetAtTime(level*(i===0?1:.88),t,.006);}
+ else{o.type=document.querySelector('#voice').value;o.frequency.value=frequency;const level=1/notes.length,release=.04;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+.008);g.gain.setValueAtTime(level,t+duration);g.gain.linearRampToValueAtTime(0,t+duration+release);o.connect(g);g.connect(atlasOutput);o.start(t);o.stop(t+duration+release+.01);nodes.push(o);o.onended=()=>{o.disconnect();g.disconnect();nodes=nodes.filter(n=>n!==o)}}
  const timer=setTimeout(()=>{timers=timers.filter(id=>id!==timer);document.querySelectorAll('.sounding').forEach(el=>el.classList.remove('sounding'));const selected=document.querySelector('tr.selected');if(!selected)return;const tones=selected.querySelectorAll('[data-tone]');if(arp){const tone=tones[i%tones.length];if(tone)tone.classList.add('sounding')}else tones.forEach(tone=>tone.classList.add('sounding'))},Math.max(0,(t-ctx.currentTime)*1000));timers.push(timer);
  });
  }catch(e){stopAuto();status.textContent='Audio could not start: '+e.message}
@@ -150,8 +161,10 @@ if(typeof window!=='undefined'){
   const panel=document.createElement('figure');
   panel.id='atlas-piano';
   const phone=window.matchMedia('(max-width: 600px)');
+  const volumeControl=document.querySelector('.atlas-volume');
   function placePiano(){
     document.querySelector(phone.matches?'.cue-panel':'main > .wrap').before(panel);
+    document.querySelector(phone.matches?'#atlas-piano':'.settings').before(volumeControl);
   }
   placePiano();
   phone.addEventListener('change',placePiano);
