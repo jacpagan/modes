@@ -55,10 +55,17 @@
 }
 .compatibility-feedback span { color: #d4edb7; }
 .compatibility-feedback:has(span:not(:empty)) { margin-bottom: 3px; }
-.atlas-keys .atlas-match-tone,
-.guitar-grid .atlas-match-tone {
-  outline: 2px solid #dbba77;
-  outline-offset: -2px;
+.atlas-keys .atlas-match-tone {
+  box-shadow: inset 0 -3px #a3ddd2;
+}
+.atlas-keys .atlas-match-tone:not(.sounding) {
+  background-color: #316760;
+}
+.guitar-grid .guitar-cell.atlas-match-tone {
+  --note-ring: #3a8177;
+}
+.guitar-grid .atlas-match-tone:not(.guitar-sounding) {
+  --note-fill: #a3ddd2;
 }
 @media (max-width: 600px) {
   .compatibility-results { max-height: min(27svh, 19rem); }
