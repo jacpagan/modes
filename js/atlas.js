@@ -8,6 +8,13 @@ function chapterRows(){return allScaleRows}
 function semitone(s){const [,a,n]=s.match(/^([b#]*)(\d+)$/);const d=Number(n)-1;return [0,2,4,5,7,9,11][d%7]+12*Math.floor(d/7)+[...a].reduce((v,c)=>v+(c==='b'?-1:1),0)}
 const keys=[['C',0],['D♭',1],['D',2],['E♭',3],['E',4],['F',5],['F♯',6],['G',7],['A♭',8],['A',9],['B♭',10],['B',11]];
 let keyIndex=0;
+function scaleEquivalent(chapter,rowIndex){
+  if(!chapter||rowIndex===0)return '';
+  const parentSteps=chapter.rows[0][1].split(' ').map(semitone);
+  const parentPitch=pitchClass(keys[keyIndex][1]-parentSteps[rowIndex]);
+  const parentKey=keys.find(([,pitch])=>pitch===parentPitch)[0];
+  return `Same notes as ${parentKey} ${chapter.title}`;
+}
 function note(s,key=keyIndex){const d=Number(s.match(/\d+/)[0])-1;const [root,offset]=keys[key];const letterIndex='CDEFGAB'.indexOf(root[0])+d;const natural=[0,2,4,5,7,9,11][letterIndex%7]+12*Math.floor(letterIndex/7);const target=offset+semitone(s);const accidental=target-natural;return 'CDEFGAB'[letterIndex%7]+(accidental<0?'♭'.repeat(-accidental):'♯'.repeat(accidental))+(3+Math.floor(letterIndex/7))}
 let scaleDegree=0;
 function scalePass(formula,degree=scaleDegree){const source=formula.split(' '),n=source.length;return Array.from({length:n+1},(_,i)=>{const j=degree+i,s=source[j%n];return {s,p:semitone(s)+12*Math.floor(j/n)}})}
@@ -30,6 +37,8 @@ function guitarView(label,tones,sounding,chordTones){
   scroll.className='guitar-scroll';
   const grid=document.createElement('div');
   grid.className='guitar-grid';
+  grid.setAttribute('role','img');
+  grid.setAttribute('aria-label','Guitar fretboard, open strings through fret 12');
   scroll.append(grid);
   function add(text,className=''){
     const cell=document.createElement('span');
@@ -38,14 +47,18 @@ function guitarView(label,tones,sounding,chordTones){
     grid.append(cell);
     return cell;
   }
-  add('');
-  for(let fret=first;fret<=last;fret++)add(String(fret),'guitar-fret');
+  for(let fret=first;fret<=last;fret++){
+    const marker=[3,5,7,9].includes(fret)?' •':fret===12?' ••':'';
+    add(String(fret)+marker,`guitar-fret guitar-fret-${fret}`);
+  }
   for(let string=5;string>=0;string--){
-    add(['E','A','D','G','B','e'][string],'guitar-string');
     for(let fret=first;fret<=last;fret++){
       const pitch=pitchClass(guitarStrings[string]+fret);
       const note=byPitch.get(pitch);
-      const cell=add(note||'','guitar-cell');
+      const openName=['E','A','D','G','B','E'][string];
+      const cell=add(note||(fret===0?openName:''),`guitar-cell guitar-fret-${fret}`);
+      cell.style.setProperty('--string-weight',`${1+(5-string)*0.28}px`);
+      if(fret===0)cell.classList.add('guitar-open');
       if(note){
         cell.classList.add('guitar-note');
         if(pitch===root)cell.classList.add('guitar-root');
@@ -355,7 +368,7 @@ function render() {
       label.textContent = sectionLabel + chapter.title + ' · p. ' + chapter.page;
       heading.append(label);
       rowsElement.append(heading);
-      for (const entry of chapter.rows) addRow(entry, index++);
+      chapter.rows.forEach((entry,rowIndex)=>addRow(entry,index++,chapter,rowIndex));
     }
   }
   if (focused !== undefined) rowsElement.querySelector(`[data-pick="${focused}"]`)?.focus({preventScroll:true});
@@ -364,7 +377,7 @@ function render() {
   document.dispatchEvent(new Event('atlas-selection'));
 }
 
-function addRow([name, formula], index) {
+function addRow([name, formula], index, chapter, chapterRowIndex=0) {
   const row = document.createElement('tr');
   const isChord = mode === 'chords';
   row.dataset.row = String(index);
@@ -377,6 +390,13 @@ function addRow([name, formula], index) {
   button.textContent = keys[keyIndex][0] + ' ' + (isChord ? (names[name] || name) : name);
   if (index === selectedIndex) button.setAttribute('aria-current', 'true');
   nameCell.append(button);
+  const equivalent=scaleEquivalent(chapter,chapterRowIndex);
+  if(!isChord&&equivalent){
+    const hint=document.createElement('small');
+    hint.className='scale-equivalent';
+    hint.textContent=equivalent;
+    nameCell.append(hint);
+  }
   const degrees = document.createElement('td');
   degrees.textContent = formula.replaceAll('b', '♭').replaceAll('#', '♯');
   const notes = document.createElement('td');
