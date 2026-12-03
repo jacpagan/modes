@@ -29,8 +29,7 @@
   gap: 4px;
   flex-wrap: wrap;
 }
-.compatibility-options button,
-.compatibility-feedback button {
+.compatibility-options button {
   min-height: 36px;
   padding: 5px 8px;
   color: #e1edd8;
@@ -55,13 +54,13 @@
   flex-wrap: wrap;
 }
 .compatibility-feedback span { color: #d4edb7; }
-.compatibility-feedback:not(:empty) { margin-bottom: 3px; }
+.compatibility-feedback:has(span:not(:empty)) { margin-bottom: 3px; }
 .atlas-keys .atlas-match-tone,
 .guitar-grid .atlas-match-tone {
   outline: 2px solid #dbba77;
   outline-offset: -2px;
 }
 @media (max-width: 600px) {
-  .compatibility-options button,
-  .compatibility-feedback button { min-height: 44px; }
+  .compatibility-results { max-height: min(27svh, 19rem); }
+  .compatibility-options button { min-height: 44px; }
 }

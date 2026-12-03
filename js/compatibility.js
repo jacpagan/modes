@@ -48,25 +48,16 @@ if (typeof window !== 'undefined') {
   const controls = document.createElement('details');
   controls.className = 'atlas-compatibility';
   const toggle = document.createElement('summary');
-  // Let Enter and Space operate the native disclosure.
-  toggle.addEventListener('keydown', event => event.stopPropagation());
   const results = document.createElement('div');
   results.className = 'compatibility-results';
   results.tabIndex = 0;
   results.setAttribute('role', 'region');
   results.setAttribute('aria-label', 'Compatibility results');
-  results.addEventListener('keydown', event => {
-    if (event.target === results) event.stopPropagation();
-  });
   const feedback = document.createElement('div');
   feedback.className = 'compatibility-feedback';
   const message = document.createElement('span');
   message.setAttribute('role', 'status');
-  const stopButton = document.createElement('button');
-  stopButton.type = 'button';
-  stopButton.textContent = 'Stop preview';
-  stopButton.hidden = true;
-  feedback.append(message, stopButton);
+  feedback.append(message);
   controls.append(toggle, feedback, results);
   document.querySelector('#atlas-piano').append(controls);
 
@@ -77,57 +68,9 @@ if (typeof window !== 'undefined') {
   };
   const bare = label => label.replace(/\d+$/, '');
   let signature = '';
-  let activePreview;
   let selectedMatch;
 
-  const stopAtlas = stop;
-  stop = function(){
-    stopAtlas();
-    if (activePreview) finishPreview();
-  };
-  stopButton.onclick = () => stop();
-
-  function finishPreview() {
-    const {label, tones, chordTones} = activePreview;
-    activePreview = null;
-    stopButton.hidden = true;
-    showPiano(label, tones, false, [], chordTones);
-  }
-
-  function matchTone(pitch, time, length, volume) {
-    const oscillator = ctx.createOscillator();
-    const gain = ctx.createGain();
-    oscillator.type = document.querySelector('#voice').value;
-    oscillator.frequency.value = 130.81278265 * 2 ** (pitch / 12);
-    gain.gain.setValueAtTime(0, time);
-    gain.gain.linearRampToValueAtTime(volume, time + .025);
-    gain.gain.setValueAtTime(volume, time + length - .065);
-    gain.gain.linearRampToValueAtTime(0, time + length);
-    oscillator.connect(gain);
-    gain.connect(atlasOutput);
-    oscillator.start(time);
-    oscillator.stop(time + length);
-    nodes.push(oscillator);
-    oscillator.onended = () => {
-      oscillator.disconnect();
-      gain.disconnect();
-      nodes = nodes.filter(node => node !== oscillator);
-    };
-  }
-
-  function atTime(time, action) {
-    const timer = setTimeout(() => {
-      timers = timers.filter(id => id !== timer);
-      action();
-    }, Math.max(0, (time - ctx.currentTime) * 1000));
-    timers.push(timer);
-  }
-
-  async function hearMatch(scale, chord) {
-    stopAuto();
-    stop();
-    updateDock();
-    const generation = audioGeneration;
+  function hearMatch(scale, chord) {
     const chordTones = compatibility.pitches(chord.pitch, chord.formula);
     const run = scalePass(scale.formula, 0);
     const tones = run.map(({s, p}, index) => ({
@@ -140,31 +83,26 @@ if (typeof window !== 'undefined') {
     const label = scale.label + ' with ' + chord.label;
     const shared = [...new Set(tones.filter(tone => chordTones.has(pitchClass(tone.pitch))).map(tone => bare(tone.label)))];
     message.textContent = shared.join(' · ') + ' are all in ' + scale.label + '.';
-    activePreview = {label, tones, chordTones};
-    stopButton.hidden = false;
-    showPiano(label, tones, false, [], chordTones);
-    try {
-      await ensureAtlasAudio();
-      if (generation !== audioGeneration) return;
-      const step = playbackTiming().step;
-      const start = ctx.currentTime + .03;
-      const melody = start + .5;
-      const end = melody + (tones.length + 1) * step;
-      for (const pitch of chordTones) {
-        const offset = pitchClass(pitch - chord.pitch);
-        matchTone(chord.pitch + offset - 12, start, end - start, .55 / chordTones.size);
+    const show = sounding => showPiano(label, tones, false, sounding, chordTones);
+    listenToMatch({
+      label,
+      show,
+      play(start) {
+        const step = playbackTiming().step;
+        const melody = start + .5;
+        const duration = .5 + (tones.length + 1) * step;
+        for (const pitch of chordTones) {
+          const offset = pitchClass(pitch - chord.pitch);
+          scheduleTone(chord.pitch + offset - 12, start, duration, .55 / chordTones.size);
+        }
+        tones.forEach((tone, index) => {
+          const time = melody + index * step;
+          scheduleTone(tone.pitch, time, step, .42);
+          atTime(time, () => show([index]));
+        });
+        return duration;
       }
-      tones.forEach((tone, index) => {
-        const time = melody + index * step;
-        matchTone(tone.pitch, time, step, .42);
-        atTime(time, () => showPiano(label, tones, false, [index], chordTones));
-      });
-      atTime(end, finishPreview);
-    } catch {
-      if (generation !== audioGeneration) return;
-      stop();
-      message.textContent = 'Audio could not start. Try the match again.';
-    }
+    });
   }
 
   function matchButton(label, action) {
@@ -186,7 +124,6 @@ if (typeof window !== 'undefined') {
     const detail = document.createElement('details');
     const summary = document.createElement('summary');
     summary.textContent = label;
-    summary.addEventListener('keydown', event => event.stopPropagation());
     detail.append(summary);
     return detail;
   }
@@ -256,7 +193,6 @@ if (typeof window !== 'undefined') {
     const next = [mode, keyIndex, name, formula].join('|');
     const label = keys[keyIndex][0] + ' ' + (mode === 'chords' ? (names[name] || name) : name);
     if (next !== signature) {
-      if (activePreview) stop();
       signature = '';
       toggle.textContent = mode === 'chords' ? 'Compatible scales and modes' : 'Compatible chords';
       if (!controls.open) return;
@@ -271,14 +207,14 @@ if (typeof window !== 'undefined') {
       else showChords({label, formula, key:keyIndex});
     }
   }
-  controls.addEventListener('toggle', () => {
-    if (!controls.open && activePreview) stop();
+  controls.addEventListener('toggle', refresh);
+  document.addEventListener('atlas-selection', () => {
+    if (!preview && selectedMatch) {
+      selectedMatch.setAttribute('aria-pressed', 'false');
+      selectedMatch = null;
+      message.textContent = '';
+    }
     refresh();
   });
-  const renderInstrument = render;
-  render = function(){
-    refresh();
-    renderInstrument();
-  };
   refresh();
 }
