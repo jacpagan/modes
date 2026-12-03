@@ -419,6 +419,22 @@ function setInversion(index) {
   refreshSelection();
 }
 
+function readPreference(name) {
+  try {
+    return localStorage.getItem('sound-atlas:' + name);
+  } catch {
+    return null;
+  }
+}
+
+function savePreference(name, value) {
+  try {
+    localStorage.setItem('sound-atlas:' + name, value);
+  } catch {
+    // Controls still work when the browser blocks storage.
+  }
+}
+
 function initializeAtlas() {
   for (const [label, index] of keys) keySelect.add(new Option(label, index));
   keySelect.onchange = () => {
@@ -444,12 +460,26 @@ function initializeAtlas() {
     sweepOctave = Number(document.querySelector('#sweep-range').value.split(',')[0]);
     refreshSelection();
   };
-  for (const id of ['pace', 'voice', 'play-style']) {
-    document.querySelector('#' + id).onchange = () => {
+  for (const id of ['pace', 'voice']) {
+    const select = document.querySelector('#' + id);
+    const saved = readPreference(id);
+    if ([...select.options].some(option => option.value === saved)) select.value = saved;
+    select.onchange = () => {
+      savePreference(id, select.value);
       if (playing) startPlayback();
     };
   }
-  document.querySelector('#volume').oninput = updateVolume;
+  document.querySelector('#play-style').onchange = () => {
+    if (playing) startPlayback();
+  };
+  const volume = document.querySelector('#volume');
+  const savedVolume = readPreference('volume');
+  if (savedVolume?.trim() && Number(savedVolume) >= Number(volume.min) &&
+      Number(savedVolume) <= Number(volume.max)) volume.value = savedVolume;
+  volume.oninput = () => {
+    savePreference('volume', volume.value);
+    updateVolume();
+  };
   if (typeof ResizeObserver !== 'undefined') {
     const studio = document.querySelector('.studio');
     new ResizeObserver(() => {
@@ -457,9 +487,13 @@ function initializeAtlas() {
     }).observe(studio);
   }
   const switches = document.querySelectorAll('[data-instrument]');
+  const savedInstrument = readPreference('instrument');
+  if (savedInstrument === 'guitar' || savedInstrument === 'piano') instrument = savedInstrument;
   for (const button of switches) {
+    button.setAttribute('aria-pressed', String(button.dataset.instrument === instrument));
     button.onclick = () => {
       instrument = button.dataset.instrument;
+      savePreference('instrument', instrument);
       for (const item of switches) item.setAttribute('aria-pressed', String(item === button));
       showPiano(...displayedNotes);
     };

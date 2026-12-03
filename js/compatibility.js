@@ -164,26 +164,17 @@ if (typeof window !== 'undefined') {
     }
     const featured = same.scales.slice(0, 4);
     const moreSame = same.scales.slice(featured.length);
-    const total = same.scales.length + others.reduce((count, group) => count + group.scales.length, 0);
+    const moreGroups = [{...same, scales:moreSame}, ...others].filter(group => group.scales.length);
+    const moreCount = moreGroups.reduce((count, group) => count + group.scales.length, 0);
     if (featured.length) addScales(results, {...same, scales:featured});
     else results.append('No matches with the same root.');
-    if (total === featured.length) return;
-    const other = disclosure('See all ' + total + ' matches');
+    if (!moreCount) return;
+    const other = disclosure('Show more matches (' + moreCount + ')');
     let expanded = false;
     other.addEventListener('toggle', () => {
       if (!other.open || expanded) return;
       expanded = true;
-      if (moreSame.length) {
-        const rest = disclosure('More with the same root · ' + moreSame.length);
-        rest.open = true;
-        addScales(rest, {...same, scales:moreSame});
-        other.append(rest);
-      }
-      for (const group of others.filter(group => group.scales.length)) {
-        const detail = disclosure(keys[group.key][0] + ' · ' + group.scales.length);
-        addScales(detail, group);
-        other.append(detail);
-      }
+      for (const group of moreGroups) addScales(other, group);
     });
     results.append(other);
   }
