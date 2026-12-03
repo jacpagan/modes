@@ -74,7 +74,7 @@ document.addEventListener('keydown',event=>{if(mode!=='chords'||['INPUT','SELECT
 
 let autoTimer=null,autoRunning=false,soundEnabled=true;
 function stopAuto(){autoRunning=false;clearTimeout(autoTimer);autoTimer=null}
-function scheduleAuto(){clearTimeout(autoTimer);if(!autoRunning)return;if(!ctx||!nextAudioTime)return;const [,f]=currentRows()[Math.max(0,selectedIndex)];autoTimer=setTimeout(()=>{if(!autoRunning)return;const action=document.querySelector('#auto-mode').value;if(queueCommitted&&queuedIndex>=0){selectedIndex=queuedIndex;scaleDegree=0;inversion=queuedInversion;queuedIndex=-1;queueCommitted=false;sweepOctave=0}else if(queuedIndex>=0){/* Keep current sound looping while the next is cued. */}else if(action==='degrees'&&mode==='scales'){scaleDegree=(scaleDegree+1)%f.split(' ').length}else if(action==='keyboard'&&mode==='chords'){const count=voicing(f,0).length;inversion++;if(inversion>=count){inversion=0;const [low,high]=document.querySelector('#sweep-range').value.split(',').map(Number);sweepOctave=sweepOctave>=high?low:sweepOctave+1}}else if(action==='browse'){selectedIndex=(Math.max(0,selectedIndex)+1)%currentRows().length;inversion=0}else if(action==='inversions'&&mode==='chords'){inversion=(inversion+1)%voicing(currentRows()[Math.max(0,selectedIndex)][1],0).length}selectRow(Math.max(0,selectedIndex),true)},Math.max(0,(nextAudioTime-ctx.currentTime-.2)*1000))}
+function scheduleAuto(){clearTimeout(autoTimer);if(!autoRunning)return;if(!ctx||!nextAudioTime)return;const [,f]=currentRows()[Math.max(0,selectedIndex)];autoTimer=setTimeout(()=>{if(!autoRunning)return;const action=document.querySelector('#auto-mode').value;if(!queueCommitted&&(action==='loop'||queuedIndex>=0)){const [name,formula]=currentRows()[Math.max(0,selectedIndex)];play(name,formula,mode==='scales'||document.querySelector('#play-style').value==='tones',true);return}if(queueCommitted&&queuedIndex>=0){selectedIndex=queuedIndex;scaleDegree=0;inversion=queuedInversion;queuedIndex=-1;queueCommitted=false;sweepOctave=0}else if(action==='degrees'&&mode==='scales'){scaleDegree=(scaleDegree+1)%f.split(' ').length}else if(action==='keyboard'&&mode==='chords'){const count=voicing(f,0).length;inversion++;if(inversion>=count){inversion=0;const [low,high]=document.querySelector('#sweep-range').value.split(',').map(Number);sweepOctave=sweepOctave>=high?low:sweepOctave+1}}else if(action==='browse'){selectedIndex=(Math.max(0,selectedIndex)+1)%currentRows().length;inversion=0}else if(action==='inversions'&&mode==='chords'){inversion=(inversion+1)%voicing(currentRows()[Math.max(0,selectedIndex)][1],0).length}selectRow(Math.max(0,selectedIndex),true)},Math.max(0,(nextAudioTime-ctx.currentTime-.2)*1000))}
 function toggleSound(){soundEnabled=!soundEnabled;const button=document.querySelector('#sound-toggle');button.textContent=soundEnabled?'Sound on':'Sound off';button.setAttribute('aria-pressed',String(soundEnabled));if(soundEnabled){if(selectedIndex<0)selectedIndex=0;autoRunning=true;const [name,formula]=currentRows()[selectedIndex];render();play(name,formula,mode==='scales'||document.querySelector('#play-style').value==='tones')}else{stopAuto();stop()}}
 document.querySelector('#sound-toggle').onclick=toggleSound;
 document.querySelector('#stop').onclick=()=>{stopAuto();stop()};
@@ -121,8 +121,68 @@ if(typeof window!=='undefined'){syncPhoneLayout();window.matchMedia('(max-width:
 
 document.querySelector('#desktop-bring-in').onclick=commitQueue;
 
+const guitarStrings=[-8,-3,2,7,11,16]; // E2 A2 D3 G3 B3 E4, relative to C3.
+const cagedShapes=[
+  ['C',0,[null,3,2,0,1,0],[null,3,1,0,1,null]],
+  ['A',9,[null,0,2,2,2,0],[null,0,2,2,1,0]],
+  ['G',7,[3,2,0,0,0,3],[3,1,0,0,null,3]],
+  ['E',4,[0,2,2,1,0,0],[0,2,2,0,0,0]],
+  ['D',2,[null,null,0,2,3,2],[null,null,0,2,3,1]]
+];
+const pitchClass=pitch=>(pitch%12+12)%12;
+let instrument='piano', guitarPosition=0, displayedNotes;
+
+function guitarView(label,tones,isChord,sounding){
+  const root=keys.find(([name])=>label.startsWith(name+' '))[1];
+  const byPitch=new Map(tones.map(tone=>[pitchClass(tone.pitch),tone.label.replace(/-?\d+$/,'')]));
+  const active=new Set(sounding.map(index=>pitchClass(tones[index].pitch)));
+  const minor=byPitch.has(pitchClass(root+3));
+  const major=byPitch.has(pitchClass(root+4));
+  const hasTriad=minor!==major&&byPitch.has(pitchClass(root+7));
+  const isShape=isChord&&hasTriad&&byPitch.size===3;
+  const [name,home,majorFrets,minorFrets]=cagedShapes[guitarPosition];
+  const shift=pitchClass(root-home);
+  const frets=(minor?minorFrets:majorFrets).map(fret=>fret===null?null:shift+fret);
+  const first=Math.max(0,shift-1);
+  const last=first+4;
+  const caged=hasTriad&&(!isChord||isShape);
+  const caption=document.createElement('p');
+  caption.className='guitar-caption';
+  caption.textContent=(isShape
+    ? name+(minor?' minor':' major')+' form · Guitar shape'
+    : caged?name+(minor?' minor':' major')+' form · Outlined notes form the chord':'Fretboard note map')+
+    ' · Frets '+first+'–'+last+' · Lights match note names across octaves';
+  const grid=document.createElement('div');
+  grid.className='guitar-grid';
+  function add(text,className=''){
+    const cell=document.createElement('span');
+    cell.className=className;
+    cell.textContent=text;
+    grid.append(cell);
+    return cell;
+  }
+  add('');
+  for(let fret=first;fret<=last;fret++)add(String(fret),'guitar-fret');
+  for(let string=5;string>=0;string--){
+    add(['E','A','D','G','B','e'][string]+(isShape&&frets[string]===null?' ×':''),'guitar-string');
+    for(let fret=first;fret<=last;fret++){
+      const pitch=pitchClass(guitarStrings[string]+fret);
+      const note=(!isShape||fret===frets[string])&&byPitch.get(pitch);
+      const cell=add(note||'','guitar-cell');
+      if(note){
+        cell.classList.add('guitar-note');
+        if(caged&&!isShape&&fret===frets[string])cell.classList.add('guitar-anchor');
+        if(pitch===root)cell.classList.add('guitar-root');
+        if(active.has(pitch))cell.classList.add('guitar-sounding');
+      }
+    }
+  }
+  return [caption,grid];
+}
+
 function showPiano(label,tones,isChord,sounding=[]){
-  const panel=document.querySelector('#atlas-piano');
+  displayedNotes=[label,tones,isChord,sounding];
+  const panel=document.querySelector('#atlas-instrument-display');
   if(!panel)return;
   const pitches=new Map(tones.map((tone,index)=>[tone.pitch,{...tone,index}]));
   const whiteSteps=[0,2,4,5,7,9,11];
@@ -134,6 +194,10 @@ function showPiano(label,tones,isChord,sounding=[]){
   const title=document.createElement('figcaption');
   const notes=tones.map(tone=>tone.label).join(' · ');
   title.textContent=label+'  /  '+notes+(isChord?'  /  '+tones.map(tone=>tone.degree.replaceAll('b','♭').replaceAll('#','♯')).join(' '):'');
+  if(instrument==='guitar'){
+    panel.replaceChildren(title,...guitarView(label,tones,isChord,sounding));
+    return;
+  }
   const keyboard=document.createElement('div');
   keyboard.className='atlas-keys';
   keyboard.setAttribute('aria-hidden','true');
@@ -160,6 +224,29 @@ function showPiano(label,tones,isChord,sounding=[]){
 if(typeof window!=='undefined'){
   const panel=document.createElement('figure');
   panel.id='atlas-piano';
+  const controls=document.createElement('div');
+  controls.className='atlas-instrument-controls';
+  const instrumentSelect=document.createElement('select');
+  instrumentSelect.setAttribute('aria-label','Instrument display');
+  instrumentSelect.add(new Option('Piano','piano'));
+  instrumentSelect.add(new Option('Guitar','guitar'));
+  const positionSelect=document.createElement('select');
+  positionSelect.setAttribute('aria-label','Guitar position');
+  positionSelect.hidden=true;
+  cagedShapes.forEach(([name],index)=>positionSelect.add(new Option(name+' position',index)));
+  instrumentSelect.onchange=()=>{
+    instrument=instrumentSelect.value;
+    positionSelect.hidden=instrument!=='guitar';
+    showPiano(...displayedNotes);
+  };
+  positionSelect.onchange=()=>{
+    guitarPosition=Number(positionSelect.value);
+    showPiano(...displayedNotes);
+  };
+  controls.append(instrumentSelect,positionSelect);
+  const display=document.createElement('div');
+  display.id='atlas-instrument-display';
+  panel.append(controls,display);
   const phone=window.matchMedia('(max-width: 600px)');
   const volumeControl=document.querySelector('.atlas-volume');
   const dock=document.querySelector('.listening-dock');
