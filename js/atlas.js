@@ -122,38 +122,23 @@ if(typeof window!=='undefined'){syncPhoneLayout();window.matchMedia('(max-width:
 document.querySelector('#desktop-bring-in').onclick=commitQueue;
 
 const guitarStrings=[-8,-3,2,7,11,16]; // E2 A2 D3 G3 B3 E4, relative to C3.
-const cagedShapes=[
-  ['C',0,[null,3,2,0,1,0],[null,3,1,0,1,null]],
-  ['A',9,[null,0,2,2,2,0],[null,0,2,2,1,0]],
-  ['G',7,[3,2,0,0,0,3],[3,1,0,0,null,3]],
-  ['E',4,[0,2,2,1,0,0],[0,2,2,0,0,0]],
-  ['D',2,[null,null,0,2,3,2],[null,null,0,2,3,1]]
-];
 const pitchClass=pitch=>(pitch%12+12)%12;
-let instrument='piano', guitarPosition=0, displayedNotes;
+let instrument='piano', displayedNotes;
 
 function guitarView(label,tones,isChord,sounding){
   const root=keys.find(([name])=>label.startsWith(name+' '))[1];
   const byPitch=new Map(tones.map(tone=>[pitchClass(tone.pitch),tone.label.replace(/-?\d+$/,'')]));
   const active=new Set(sounding.map(index=>pitchClass(tones[index].pitch)));
-  const minor=byPitch.has(pitchClass(root+3));
-  const major=byPitch.has(pitchClass(root+4));
-  const hasTriad=minor!==major&&byPitch.has(pitchClass(root+7));
-  const isShape=isChord&&hasTriad&&byPitch.size===3;
-  const [name,home,majorFrets,minorFrets]=cagedShapes[guitarPosition];
-  const shift=pitchClass(root-home);
-  const frets=(minor?minorFrets:majorFrets).map(fret=>fret===null?null:shift+fret);
-  const first=Math.max(0,shift-1);
-  const last=first+4;
-  const caged=hasTriad&&(!isChord||isShape);
+  const first=0;
+  const last=12;
   const caption=document.createElement('p');
   caption.className='guitar-caption';
-  caption.textContent=(isShape
-    ? name+(minor?' minor':' major')+' form · Guitar shape'
-    : caged?name+(minor?' minor':' major')+' form · Outlined notes form the chord':'Fretboard note map')+
-    ' · Frets '+first+'–'+last+' · Lights match note names across octaves';
+  caption.textContent='Open strings through fret 12 · Lights match note names across octaves';
+  const scroll=document.createElement('div');
+  scroll.className='guitar-scroll';
   const grid=document.createElement('div');
   grid.className='guitar-grid';
+  scroll.append(grid);
   function add(text,className=''){
     const cell=document.createElement('span');
     cell.className=className;
@@ -164,20 +149,19 @@ function guitarView(label,tones,isChord,sounding){
   add('');
   for(let fret=first;fret<=last;fret++)add(String(fret),'guitar-fret');
   for(let string=5;string>=0;string--){
-    add(['E','A','D','G','B','e'][string]+(isShape&&frets[string]===null?' ×':''),'guitar-string');
+    add(['E','A','D','G','B','e'][string],'guitar-string');
     for(let fret=first;fret<=last;fret++){
       const pitch=pitchClass(guitarStrings[string]+fret);
-      const note=(!isShape||fret===frets[string])&&byPitch.get(pitch);
+      const note=byPitch.get(pitch);
       const cell=add(note||'','guitar-cell');
       if(note){
         cell.classList.add('guitar-note');
-        if(caged&&!isShape&&fret===frets[string])cell.classList.add('guitar-anchor');
         if(pitch===root)cell.classList.add('guitar-root');
         if(active.has(pitch))cell.classList.add('guitar-sounding');
       }
     }
   }
-  return [caption,grid];
+  return [caption,scroll];
 }
 
 function showPiano(label,tones,isChord,sounding=[]){
@@ -226,24 +210,18 @@ if(typeof window!=='undefined'){
   panel.id='atlas-piano';
   const controls=document.createElement('div');
   controls.className='atlas-instrument-controls';
-  const instrumentSelect=document.createElement('select');
-  instrumentSelect.setAttribute('aria-label','Instrument display');
-  instrumentSelect.add(new Option('Piano','piano'));
-  instrumentSelect.add(new Option('Guitar','guitar'));
-  const positionSelect=document.createElement('select');
-  positionSelect.setAttribute('aria-label','Guitar position');
-  positionSelect.hidden=true;
-  cagedShapes.forEach(([name],index)=>positionSelect.add(new Option(name+' position',index)));
-  instrumentSelect.onchange=()=>{
-    instrument=instrumentSelect.value;
-    positionSelect.hidden=instrument!=='guitar';
-    showPiano(...displayedNotes);
-  };
-  positionSelect.onchange=()=>{
-    guitarPosition=Number(positionSelect.value);
-    showPiano(...displayedNotes);
-  };
-  controls.append(instrumentSelect,positionSelect);
+  for(const [value,label] of [['piano','Piano'],['guitar','Guitar']]){
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=label;
+    button.setAttribute('aria-pressed',String(instrument===value));
+    button.onclick=()=>{
+      instrument=value;
+      controls.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
+      showPiano(...displayedNotes);
+    };
+    controls.append(button);
+  }
   const display=document.createElement('div');
   display.id='atlas-instrument-display';
   panel.append(controls,display);
