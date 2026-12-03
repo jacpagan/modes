@@ -78,6 +78,7 @@ if (typeof window !== 'undefined') {
   const bare = label => label.replace(/\d+$/, '');
   let signature = '';
   let activePreview;
+  let selectedMatch;
 
   const stopAtlas = stop;
   stop = function(){
@@ -138,7 +139,7 @@ if (typeof window !== 'undefined') {
     }));
     const label = scale.label + ' with ' + chord.label;
     const shared = [...new Set(tones.filter(tone => chordTones.has(pitchClass(tone.pitch))).map(tone => bare(tone.label)))];
-    message.textContent = 'Gold outlines mark chord tones · ' + shared.join(' · ');
+    message.textContent = shared.join(' · ') + ' are all in ' + scale.label + '.';
     activePreview = {label, tones, chordTones};
     stopButton.hidden = false;
     showPiano(label, tones, false, [], chordTones);
@@ -171,7 +172,13 @@ if (typeof window !== 'undefined') {
     button.type = 'button';
     button.textContent = label;
     button.setAttribute('aria-label', 'Hear ' + label);
-    button.onclick = action;
+    button.setAttribute('aria-pressed', 'false');
+    button.onclick = () => {
+      selectedMatch?.setAttribute('aria-pressed', 'false');
+      selectedMatch = button;
+      button.setAttribute('aria-pressed', 'true');
+      action();
+    };
     return button;
   }
 
@@ -186,14 +193,6 @@ if (typeof window !== 'undefined') {
 
   function showChords(scale) {
     const groups = compatibility.chordGroups(scale.key, scale.formula);
-    const headings = document.createElement('div');
-    headings.className = 'compatibility-row compatibility-headings';
-    for (const label of ['Root', 'Three-note chords', 'Seventh chords']) {
-      const heading = document.createElement('span');
-      heading.textContent = label;
-      headings.append(heading);
-    }
-    results.append(headings);
     for (const {degree, chords} of groups) {
       const line = document.createElement('div');
       line.className = 'compatibility-row';
@@ -201,18 +200,16 @@ if (typeof window !== 'undefined') {
       const heading = document.createElement('strong');
       heading.textContent = root;
       line.append(heading);
-      for (const seventh of [false, true]) {
-        const cell = document.createElement('div');
-        cell.className = 'compatibility-options';
-        const choices = chords.filter(chord => chord.seventh === seventh);
-        if (!choices.length) cell.textContent = seventh ? 'No seventh' : 'No triad';
-        for (const chord of choices) {
-          const label = root + (chordSuffixes[chord.name] ?? ' ' + chord.name);
-          const pitch = pitchClass(scale.key + semitone(degree));
-          cell.append(matchButton(label, () => hearMatch(scale, {...chord, label, pitch})));
-        }
-        line.append(cell);
+      const cell = document.createElement('div');
+      cell.className = 'compatibility-options';
+      if (!chords.length) cell.textContent = 'No matching chord';
+      const ordered = [...chords].sort((a, b) => Number(a.seventh) - Number(b.seventh));
+      const pitch = pitchClass(scale.key + semitone(degree));
+      for (const chord of ordered) {
+        const label = root + (chordSuffixes[chord.name] ?? ' ' + chord.name);
+        cell.append(matchButton(label, () => hearMatch(scale, {...chord, label, pitch})));
       }
+      line.append(cell);
       results.append(line);
     }
   }
@@ -228,22 +225,28 @@ if (typeof window !== 'undefined') {
       }
       container.append(options);
     }
-    const main = disclosure('Same root · ' + keys[same.key][0] + ' · ' + same.scales.length);
-    main.open = true;
-    if (same.scales.length) addScales(main, same);
-    else main.append('No same-root matches in the Atlas.');
-    results.append(main);
-    const other = disclosure('Other roots · ' + others.reduce((total, group) => total + group.scales.length, 0));
+    const featured = same.scales.slice(0, 4);
+    const moreSame = same.scales.slice(featured.length);
+    const total = same.scales.length + others.reduce((count, group) => count + group.scales.length, 0);
+    if (featured.length) addScales(results, {...same, scales:featured});
+    else results.append('No matches with the same root.');
+    if (total === featured.length) return;
+    const other = disclosure('See all ' + total + ' matches');
     let expanded = false;
     other.addEventListener('toggle', () => {
       if (!other.open || expanded) return;
       expanded = true;
+      if (moreSame.length) {
+        const rest = disclosure('More with the same root · ' + moreSame.length);
+        rest.open = true;
+        addScales(rest, {...same, scales:moreSame});
+        other.append(rest);
+      }
       for (const group of others.filter(group => group.scales.length)) {
         const detail = disclosure(keys[group.key][0] + ' · ' + group.scales.length);
         addScales(detail, group);
         other.append(detail);
       }
-      if (other.children.length === 1) other.append('No matches on other roots.');
     });
     results.append(other);
   }
@@ -258,10 +261,11 @@ if (typeof window !== 'undefined') {
       toggle.textContent = mode === 'chords' ? 'Compatible scales and modes' : 'Compatible chords';
       if (!controls.open) return;
       signature = next;
+      selectedMatch = null;
       message.textContent = '';
       results.replaceChildren();
       const intro = document.createElement('p');
-      intro.textContent = label + ' · Every chord note must be in the scale. Pick a match to hear both.';
+      intro.textContent = label + ' · Tap a match to listen.';
       results.append(intro);
       if (mode === 'chords') showScales({label, formula, pitch:keyIndex});
       else showChords({label, formula, key:keyIndex});

@@ -15,7 +15,7 @@
   outline-offset: -2px;
 }
 .compatibility-results {
-  max-height: min(34vh, 19rem);
+  max-height: min(34svh, 19rem);
   overflow: auto;
   overscroll-behavior: contain;
   padding: 0 4px 2px 0;
@@ -35,15 +35,19 @@
   padding: 5px 8px;
   color: #e1edd8;
 }
+.compatibility-options button[aria-pressed="true"] {
+  background: #d2dfbc;
+  border-color: #d2dfbc;
+  color: #1b2417;
+}
 .compatibility-row {
   display: grid;
-  grid-template-columns: minmax(2.1rem, auto) repeat(2, minmax(0, 1fr));
+  grid-template-columns: 2.3rem minmax(0, 1fr);
   align-items: center;
   gap: 5px;
-  padding: 4px 0;
+  padding: 2px 0;
   border-top: 1px solid #313e33;
 }
-.compatibility-headings { font-size: 11px; color: #b5c2ad; }
 .compatibility-feedback {
   display: flex;
   align-items: center;
