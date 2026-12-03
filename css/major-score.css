@@ -1,0 +1,111 @@
+#atlas-piano .open-major-score {
+  margin: 0 0 6px 8px;
+  min-height: 36px;
+}
+
+.major-score {
+  box-sizing: border-box;
+  width: min(1120px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  padding: 20px;
+  border: 1px solid #536551;
+  border-radius: 14px;
+  background: #1a221c;
+  color: #e5efdd;
+  font: inherit;
+  overflow: auto;
+}
+
+.major-score::backdrop { background: #080d0abf; }
+.major-score-header, .major-score-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.major-score-header { justify-content: space-between; }
+.major-score h2 { margin: 0; font-size: clamp(22px, 4vw, 30px); font-weight: 600; }
+.major-score-source { margin: 4px 0 0; color: #bbc8b7; }
+.major-score-tools { margin: 16px 0; }
+.major-score-tools label { display: flex; align-items: center; gap: 6px; }
+.major-score button, .major-score select, .major-score input {
+  min-height: 44px;
+  color: #e5efdd;
+}
+.major-score input {
+  width: 4.4rem;
+  padding: 5px;
+  background: #161d18;
+  border: 1px solid #536551;
+  border-radius: 4px;
+  font: inherit;
+}
+.major-score [data-play="scale"] { background: #d2dfbc; color: #1b2417; }
+.major-score [data-play="scale"]:hover { background: #e7f1d7; }
+
+.major-score-paper {
+  --score-paper: #faf7ed;
+  display: grid;
+  grid-template-columns: minmax(0, 232px) minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--score-paper);
+  color: #242c24;
+}
+.major-score-paper section + section {
+  border-left: 1px solid #d7d9cb;
+  padding-left: 14px;
+}
+.major-score h3 { margin: 0 0 8px; font-size: 14px; }
+.major-score svg { display: block; width: 100%; height: auto; overflow: visible; }
+.major-chord-score { width: 100%; max-width: 135px; margin-inline: auto; }
+.major-diagrams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.major-diagrams figure { margin: 0; text-align: center; }
+.major-diagrams figcaption { font-size: 11px; }
+.major-measures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.major-score-tip { margin: 8px 0 0; font-size: 12px; color: #4d5a4f; }
+.major-score-status { margin: 8px 0 0; min-height: 1.25em; }
+
+.score-line { stroke: #5a6559; stroke-width: .85; }
+.score-nut, .score-beam, .score-stem { stroke: #242c24; }
+.score-nut, .score-beam { stroke-width: 2.6; pointer-events: none; }
+.score-stem { stroke-width: 1.3; }
+.score-clef { font: 41px "Apple Symbols", "Noto Music", "Segoe UI Symbol", serif; fill: #242c24; }
+.score-string, .score-fret, .score-accidental { dominant-baseline: central; }
+.score-string, .score-fret { text-anchor: middle; }
+.score-string { font: 8px system-ui, sans-serif; fill: #4d5a4f; }
+.score-fret { font: 10px system-ui, sans-serif; font-weight: 700; }
+.score-accidental { text-anchor: end; font: 15px "Apple Symbols", "Segoe UI Symbol", serif; }
+.score-whole { fill: var(--score-paper); stroke: #242c24; stroke-width: 1.9; }
+.score-tab-mask { fill: var(--score-paper); }
+.score-spotlight { fill: transparent; }
+.score-playable { cursor: pointer; }
+.score-playable:hover .score-spotlight, .score-playable:focus-visible .score-spotlight { fill: #a4bb6945; }
+.score-playable.score-playing .score-spotlight { fill: #91c84c65; }
+.score-playable.score-playing .score-tab-mask { fill: #d6e9bd; }
+.score-head, .score-dot, .score-fret { fill: #242c24; }
+.score-dot.score-playing { fill: #a9d166; stroke: #2c4b21; stroke-width: 1.3; }
+
+@media (max-width: 970px) {
+  .major-score { padding: 12px; }
+  .major-score-paper { grid-template-columns: 1fr; padding: 10px; }
+  .major-score-paper section:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 135px) minmax(0, 244px);
+    align-items: center;
+    gap: 4px 10px;
+  }
+  .major-score-paper section:first-child h3 { grid-column: 1 / -1; }
+  .major-score-paper section + section {
+    border: 0;
+    border-top: 1px solid #d7d9cb;
+    padding: 12px 0 0;
+  }
+}
+@media (max-width: 700px) {
+  .major-measures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 540px) {
+  .major-measures { grid-template-columns: 1fr; }
+}

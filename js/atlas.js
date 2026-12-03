@@ -28,14 +28,19 @@ function syncAtlasVolume(){
 }
 document.querySelector('#volume').addEventListener('input',syncAtlasVolume);
 
+async function ensureAtlasAudio(){
+  ctx??=new AudioContext();
+  await ctx.resume();
+  if(!atlasOutput){
+    atlasOutput=ctx.createGain();
+    atlasOutput.gain.value=Number(document.querySelector('#volume').value);
+    atlasOutput.connect(ctx.destination);
+  }
+}
+
 async function play(name,formula,arp,continuation=false){
  if(!continuation)stop();const generation=audioGeneration;
- try{ctx??=new AudioContext();await ctx.resume();if(generation!==audioGeneration)return;
- if(!atlasOutput){
-   atlasOutput=ctx.createGain();
-   atlasOutput.gain.value=Number(document.querySelector('#volume').value);
-   atlasOutput.connect(ctx.destination);
- }
+ try{await ensureAtlasAudio();if(generation!==audioGeneration)return;
  arp=arp||sweepActive();const notes=mode==='scales'?scalePass(formula,document.querySelector('#auto-mode').value==='degrees'?scaleDegree:0):voicing(formula);
  const timing=playbackTiming(),now=continuation?Math.max(ctx.currentTime+.005,nextAudioTime):ctx.currentTime+.03;
  nextAudioTime=now+(arp?notes.length*timing.step:timing.chord);scheduleAuto();
