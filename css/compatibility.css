@@ -1,0 +1,63 @@
+.atlas-compatibility {
+  border-top: 1px solid #37473a;
+  margin: 9px 0 0;
+  font-size: 12px;
+  white-space: normal;
+  color: #c0cfb6;
+}
+.atlas-compatibility summary {
+  color: #dce8d2;
+  padding: 6px 0;
+}
+.atlas-compatibility summary:focus-visible,
+.compatibility-results:focus-visible {
+  outline: 2px solid #b7ce9b;
+  outline-offset: -2px;
+}
+.compatibility-results {
+  max-height: min(34vh, 19rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 4px 2px 0;
+}
+.compatibility-results p { margin: 0 0 6px; }
+.compatibility-results details { margin: 0; font-size: inherit; }
+.compatibility-results details details { padding-left: 12px; }
+.compatibility-options {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.compatibility-options button,
+.compatibility-feedback button {
+  min-height: 36px;
+  padding: 5px 8px;
+  color: #e1edd8;
+}
+.compatibility-row {
+  display: grid;
+  grid-template-columns: minmax(2.1rem, auto) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 5px;
+  padding: 4px 0;
+  border-top: 1px solid #313e33;
+}
+.compatibility-headings { font-size: 11px; color: #b5c2ad; }
+.compatibility-feedback {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+.compatibility-feedback span { color: #d4edb7; }
+.compatibility-feedback:not(:empty) { margin-bottom: 3px; }
+.atlas-keys .atlas-match-tone,
+.guitar-grid .atlas-match-tone {
+  outline: 2px solid #dbba77;
+  outline-offset: -2px;
+}
+@media (max-width: 600px) {
+  .compatibility-options button,
+  .compatibility-feedback button { min-height: 44px; }
+}

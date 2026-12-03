@@ -11,3 +11,27 @@ vm.runInContext("const realPlay=play,realStop=stop;let resumedFormula=null;play=
 vm.runInContext("mode='chords';selectedIndex=0;inversion=0;queuedIndex=0;queuedInversion=1;queueCommitted=false;render();const notesCell=document.querySelector('#rows').children[0].children[2];const preview=notesCell.children.find(child=>child&&child.className==='inversion-preview');assert.ok(preview);assert.ok(preview.children[1].textContent.includes('E3'));assert.ok(preview.children[0].textContent.includes('1st inversion'));console.log('Passed: queued inversion preview is rendered in the row notes cell.');",context);
 
 vm.runInContext("assert.equal(JSON.stringify(scalePass('1 2 3 4 5 6 7',1).map(n=>n.p)),JSON.stringify([2,4,5,7,9,11,12,14]));assert.equal(JSON.stringify(scalePass('1 b3 4 5 b7',4).map(n=>n.p)),JSON.stringify([10,12,15,17,19,22]));for(const chapter of scaleChapters)for(const [,formula] of chapter.rows)for(let d=0;d<formula.split(' ').length;d++){const pass=scalePass(formula,d);assert.equal(pass.at(-1).p-pass[0].p,12);assert.equal(pass.length,formula.split(' ').length+1)}console.log('Passed: full-octave starting-degree cycles for all 179 scale rows.');",context);
+
+vm.runInContext(fs.readFileSync(base+'js/compatibility.js','utf8'),context);
+vm.runInContext(`
+const dorian = '1 2 b3 4 5 6 b7';
+const groups = compatibility.chordGroups(2, dorian);
+const chordNames = groups.map(group => group.chords.map(chord => chord.name));
+assert.deepEqual(JSON.parse(JSON.stringify(chordNames)), [
+  ['−','−7'], ['−','−7'], ['M','♭5','△','△♭5'], ['M','7'], ['−','−7'], ['°','ø'], ['M','△']
+]);
+for (let root = 0; root < 12; root++) {
+  const transposed = compatibility.chordGroups(root, dorian);
+  assert.equal(JSON.stringify(transposed.map(group => group.chords.map(chord => chord.name))), JSON.stringify(chordNames));
+}
+const g7 = compatibility.scaleGroups(7, '1 3 5 b7');
+assert.equal(g7[0].key, 7);
+assert.ok(g7[0].scales.some(scale => scale.name === 'Mixolydian'));
+assert.ok(g7.find(group => group.key === 0).scales.some(scale => scale.name === 'Major (Ionian)'));
+assert.ok(g7.find(group => group.key === 2).scales.some(scale => scale.name === 'Dorian'));
+assert.ok(!g7[0].scales.some(scale => scale.name === 'Major (Ionian)'));
+const g9 = compatibility.scaleGroups(7, '1 3 5 b7 9');
+assert.ok(g9[0].scales.some(scale => scale.name === 'Mixolydian'));
+assert.ok(!g9[0].scales.some(scale => scale.name === 'Dominant ♭2'));
+console.log('Passed: chord/scale matching, all 12 transpositions, and full extension checks.');
+`,context);

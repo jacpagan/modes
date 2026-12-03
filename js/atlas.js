@@ -9,7 +9,7 @@ function selectedChapter(){let offset=0;for(const chapter of scaleChapters){offs
 function semitone(s){const [,a,n]=s.match(/^([b#]*)(\d+)$/);const d=Number(n)-1;return [0,2,4,5,7,9,11][d%7]+12*Math.floor(d/7)+[...a].reduce((v,c)=>v+(c==='b'?-1:1),0)}
 const keys=[['C',0],['D♭',1],['D',2],['E♭',3],['E',4],['F',5],['F♯',6],['G',7],['A♭',8],['A',9],['B♭',10],['B',11]];
 let keyIndex=0;
-function note(s){const d=Number(s.match(/\d+/)[0])-1;const [root,offset]=keys[keyIndex];const letterIndex='CDEFGAB'.indexOf(root[0])+d;const natural=[0,2,4,5,7,9,11][letterIndex%7]+12*Math.floor(letterIndex/7);const target=offset+semitone(s);const accidental=target-natural;return 'CDEFGAB'[letterIndex%7]+(accidental<0?'♭'.repeat(-accidental):'♯'.repeat(accidental))+(3+Math.floor(letterIndex/7))}
+function note(s,key=keyIndex){const d=Number(s.match(/\d+/)[0])-1;const [root,offset]=keys[key];const letterIndex='CDEFGAB'.indexOf(root[0])+d;const natural=[0,2,4,5,7,9,11][letterIndex%7]+12*Math.floor(letterIndex/7);const target=offset+semitone(s);const accidental=target-natural;return 'CDEFGAB'[letterIndex%7]+(accidental<0?'♭'.repeat(-accidental):'♯'.repeat(accidental))+(3+Math.floor(letterIndex/7))}
 let scaleDegree=0;
 function scalePass(formula,degree=scaleDegree){const source=formula.split(' '),n=source.length;return Array.from({length:n+1},(_,i)=>{const j=degree+i,s=source[j%n];return {s,p:semitone(s)+12*Math.floor(j/n)}})}
 let selectedIndex=-1, inversion=0, sweepOctave=0, queuedIndex=-1, queuedInversion=0, queueCommitted=false;
@@ -28,14 +28,19 @@ function syncAtlasVolume(){
 }
 document.querySelector('#volume').addEventListener('input',syncAtlasVolume);
 
-async function play(name,formula,arp,continuation=false){
- if(!continuation)stop();const generation=audioGeneration;
- try{ctx??=new AudioContext();await ctx.resume();if(generation!==audioGeneration)return;
+async function ensureAtlasAudio(){
+   ctx??=new AudioContext();
+   await ctx.resume();
  if(!atlasOutput){
    atlasOutput=ctx.createGain();
    atlasOutput.gain.value=Number(document.querySelector('#volume').value);
    atlasOutput.connect(ctx.destination);
  }
+}
+
+async function play(name,formula,arp,continuation=false){
+ if(!continuation)stop();const generation=audioGeneration;
+ try{await ensureAtlasAudio();if(generation!==audioGeneration)return;
  arp=arp||sweepActive();const notes=mode==='scales'?scalePass(formula,document.querySelector('#auto-mode').value==='degrees'?scaleDegree:0):voicing(formula);
  const timing=playbackTiming(),now=continuation?Math.max(ctx.currentTime+.005,nextAudioTime):ctx.currentTime+.03;
  nextAudioTime=now+(arp?notes.length*timing.step:timing.chord);scheduleAuto();
@@ -125,7 +130,7 @@ const guitarStrings=[-8,-3,2,7,11,16]; // E2 A2 D3 G3 B3 E4, relative to C3.
 const pitchClass=pitch=>(pitch%12+12)%12;
 let instrument='piano', displayedNotes;
 
-function guitarView(label,tones,isChord,sounding){
+function guitarView(label,tones,sounding,chordTones){
   const root=keys.find(([name])=>label.startsWith(name+' '))[1];
   const byPitch=new Map(tones.map(tone=>[pitchClass(tone.pitch),tone.label.replace(/-?\d+$/,'')]));
   const active=new Set(sounding.map(index=>pitchClass(tones[index].pitch)));
@@ -157,6 +162,7 @@ function guitarView(label,tones,isChord,sounding){
       if(note){
         cell.classList.add('guitar-note');
         if(pitch===root)cell.classList.add('guitar-root');
+        if(chordTones.has(pitch))cell.classList.add('atlas-match-tone');
         if(active.has(pitch))cell.classList.add('guitar-sounding');
       }
     }
@@ -164,8 +170,8 @@ function guitarView(label,tones,isChord,sounding){
   return [caption,scroll];
 }
 
-function showPiano(label,tones,isChord,sounding=[]){
-  displayedNotes=[label,tones,isChord,sounding];
+function showPiano(label,tones,isChord,sounding=[],chordTones=new Set()){
+  displayedNotes=[label,tones,isChord,sounding,chordTones];
   const panel=document.querySelector('#atlas-instrument-display');
   if(!panel)return;
   const pitches=new Map(tones.map((tone,index)=>[tone.pitch,{...tone,index}]));
@@ -179,7 +185,7 @@ function showPiano(label,tones,isChord,sounding=[]){
   const notes=tones.map(tone=>tone.label).join(' · ');
   title.textContent=label+'  /  '+notes+(isChord?'  /  '+tones.map(tone=>tone.degree.replaceAll('b','♭').replaceAll('#','♯')).join(' '):'');
   if(instrument==='guitar'){
-    panel.replaceChildren(title,...guitarView(label,tones,isChord,sounding));
+    panel.replaceChildren(title,...guitarView(label,tones,sounding,chordTones));
     return;
   }
   const keyboard=document.createElement('div');
@@ -194,6 +200,7 @@ function showPiano(label,tones,isChord,sounding=[]){
       key.textContent=tone.label;
       key.classList.add('atlas-tone');
       if(isChord&&tone.index===0)key.classList.add('atlas-bass');
+      if(chordTones.has(pitchClass(pitch)))key.classList.add('atlas-match-tone');
       if(sounding.includes(tone.index))key.classList.add('sounding');
     }
     keyboard.append(key);
