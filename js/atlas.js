@@ -21,7 +21,13 @@ function scalePass(formula,degree=scaleDegree){const source=formula.split(' '),n
 let selectedIndex=0, inversion=0, sweepOctave=0;
 function sweepActive(){return document.querySelector('#auto-mode').value==='keyboard'&&mode==='chords'}
 function voicing(formula,inv=inversion){const tones=[...new Map(formula.split(' ').map(s=>[pitchClass(semitone(s)),s])).values()].map(s=>({s,p:pitchClass(semitone(s))})).sort((a,b)=>a.p-b.p);for(let i=0;i<inv%tones.length;i++){const tone=tones.shift();tone.p+=12;tones.push(tone)}if(sweepActive())for(const tone of tones)tone.p+=sweepOctave*12;return tones}
-function voicedNote(t){const label=note(t.s);return label.replace(/\d+$/,n=>Number(n)+(t.p-semitone(t.s))/12)}
+function namedTones(tones, key = keyIndex) {
+  return tones.map(({s, p}) => ({
+    degree: s,
+    pitch: keys[key][1] + p,
+    label: note(s, key).replace(/\d+$/, octave => Number(octave) + (p - semitone(s)) / 12)
+  }));
+}
 function inversionName(i){return i===0?'Root position':`${i}${i===1?'st':i===2?'nd':i===3?'rd':'th'} inversion`}
 const guitarStrings=[-8,-3,2,7,11,16]; // E2 A2 D3 G3 B3 E4, relative to C3.
 const pitchClass=pitch=>(pitch%12+12)%12;
@@ -118,7 +124,7 @@ let mode = 'chords';
 let playing = false;
 let preview = null;
 let audioGeneration = 0;
-let ctx, atlasOutput, legatoVoice, loopTimer;
+let ctx, atlasOutput, loopTimer;
 let nodes = [];
 const timers = new Set();
 const status = document.querySelector('#status');
@@ -151,7 +157,6 @@ function clearSound() {
     try { node.stop(); } catch {}
   }
   nodes = [];
-  legatoVoice = null;
   document.querySelectorAll('.sounding, .guitar-sounding').forEach(node => {
     node.classList.remove('sounding', 'guitar-sounding');
   });
@@ -188,10 +193,18 @@ async function ensureAtlasAudio() {
   }
 }
 
-function audioVoice(time) {
+let harmonyWave;
+function audioVoice(time, harmony) {
   const oscillator = ctx.createOscillator();
   const gain = ctx.createGain();
   oscillator.type = document.querySelector('#voice').value;
+  if (harmony && oscillator.type === 'triangle') {
+    // A little extra harmonic content helps the inner notes carry on small speakers.
+    harmonyWave ??= ctx.createPeriodicWave(
+      new Float32Array(5), new Float32Array([0, 1, .32, .16, .07])
+    );
+    oscillator.setPeriodicWave(harmonyWave);
+  }
   oscillator.connect(gain);
   gain.connect(atlasOutput);
   gain.gain.setValueAtTime(0, time);
@@ -209,13 +222,20 @@ function frequency(pitch) {
   return 130.81278265 * 2 ** (pitch / 12);
 }
 
-function scheduleTone(pitch, time, length, volume) {
-  const {oscillator, gain} = audioVoice(time);
+function scheduleTone(pitch, time, length, volume, sustain = 1, harmony = false) {
+  const {oscillator, gain} = audioVoice(time, harmony);
+  const release = harmony ? .12 : .04;
   oscillator.frequency.setValueAtTime(frequency(pitch), time);
-  gain.linearRampToValueAtTime(volume, time + .008);
-  gain.setValueAtTime(volume, time + length - .04);
+  gain.linearRampToValueAtTime(volume, time + (harmony ? .025 : .008));
+  gain.linearRampToValueAtTime(volume * sustain, time + length - release);
   gain.linearRampToValueAtTime(0, time + length);
   oscillator.stop(time + length);
+}
+
+function scheduleHarmony(pitches, start, duration) {
+  for (const pitch of pitches) {
+    scheduleTone(pitch, start, duration, 1 / pitches.length, .86, true);
+  }
 }
 
 function atTime(time, action) {
@@ -226,15 +246,14 @@ function atTime(time, action) {
   timers.add(timer);
 }
 
-function selectionTones() {
-  const formula = currentRows()[selectedIndex][1];
+function catalogTones(formula, index) {
   const notes = mode === 'chords' ? voicing(formula)
-    : scalePass(formula, autoMode.value === 'degrees' ? scaleDegree : 0);
-  return notes.map(note => ({
-    pitch: keys[keyIndex][1] + note.p,
-    label: voicedNote(note),
-    degree: note.s
-  }));
+    : scalePass(formula, index === selectedIndex && autoMode.value === 'degrees' ? scaleDegree : 0);
+  return namedTones(notes);
+}
+
+function selectionTones() {
+  return catalogTones(currentRows()[selectedIndex][1], selectedIndex);
 }
 
 function showSelection(sounding = [], tones = selectionTones()) {
@@ -247,16 +266,13 @@ function playPass(start) {
     document.querySelector('#play-style').value === 'tones';
   const {step, chord} = playbackTiming();
   if (arpeggio) {
-    legatoVoice ??= audioVoice(start);
-    const {oscillator, gain} = legatoVoice;
     tones.forEach((tone, index) => {
       const time = start + index * step;
-      oscillator.frequency.setValueAtTime(frequency(tone.pitch), time);
-      gain.setTargetAtTime(index === 0 ? .7 : .62, time, .006);
+      scheduleTone(tone.pitch, time, step, index === 0 ? .62 : .52, .55);
       atTime(time, () => showSelection([index], tones));
     });
   } else {
-    for (const tone of tones) scheduleTone(tone.pitch, start, chord + .04, 1 / tones.length);
+    scheduleHarmony(tones.map(tone => tone.pitch), start, chord);
     atTime(start, () => showSelection(tones.map((_, index) => index), tones));
   }
   const next = start + (arpeggio ? tones.length * step : chord);
@@ -316,6 +332,24 @@ function listenToMatch(match) {
   preview = match;
   preview.show([]);
   startPlayback();
+}
+
+function openRelatedSound(targetMode, key, index) {
+  const rows = targetMode === 'chords' ? [...first, ...second] : chapterRows();
+  if (!rows[index] || !keys[key]) return;
+  playing = false;
+  preview = null;
+  clearSound();
+  mode = targetMode;
+  keyIndex = key;
+  keySelect.value = String(key);
+  selectedIndex = index;
+  inversion = scaleDegree = sweepOctave = 0;
+  autoMode.value = 'loop';
+  render();
+  const target = rowsElement.querySelector('tr.selected button');
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView({block:'nearest'});
 }
 
 function selectRow(index) {
@@ -400,8 +434,7 @@ function addRow([name, formula], index, chapter, chapterRowIndex=0) {
   const degrees = document.createElement('td');
   degrees.textContent = formula.replaceAll('b', '♭').replaceAll('#', '♯');
   const notes = document.createElement('td');
-  const tones = isChord ? voicing(formula) : scalePass(formula, index === selectedIndex && autoMode.value === 'degrees' ? scaleDegree : 0);
-  notes.textContent = tones.map(voicedNote).join(' · ');
+  notes.textContent = catalogTones(formula, index).map(tone => tone.label).join(' · ');
   row.append(nameCell, degrees, notes);
   rowsElement.append(row);
 }

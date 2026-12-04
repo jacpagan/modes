@@ -7,18 +7,20 @@ const compatibility = (() => {
     return [...chord].every(pitch => scale.has(pitch));
   }
 
-  const chords = [...first, ...second].flatMap(([name, formula]) => {
+  const chords = [...first, ...second].flatMap(([name, formula], index) => {
     const degrees = formula.replace(/[b#]/g, '');
     if (degrees !== '1 3 5' && degrees !== '1 3 5 7') return [];
-    return [{name, formula, seventh: degrees.endsWith(' 7')}];
+    return [{name, formula, index, seventh: degrees.endsWith(' 7')}];
   });
 
-  const scales = keys.map(([, pitch]) =>
-    scaleChapters.flatMap(({title, rows}) => rows.map(([name, formula]) => ({
+  const scaleCatalog = scaleChapters.flatMap(({title, rows}) =>
+    rows.map(([name, formula]) => ({
       name: name === 'Ionian' ? 'Major (Ionian)' : name.startsWith('Mode ') ? name + ' · ' + title : name,
-      formula,
-      notes: pitches(pitch, formula)
-    })))
+      formula
+    }))
+  );
+  const scales = keys.map(([, pitch]) =>
+    scaleCatalog.map((scale, index) => ({...scale, index, notes: pitches(pitch, scale.formula)}))
   );
 
   function chordGroups(root, formula) {
@@ -52,7 +54,7 @@ if (typeof window !== 'undefined') {
   results.className = 'compatibility-results';
   results.tabIndex = 0;
   results.setAttribute('role', 'region');
-  results.setAttribute('aria-label', 'Compatibility results');
+  results.setAttribute('aria-label', 'Related sounds results');
   const feedback = document.createElement('div');
   feedback.className = 'compatibility-feedback';
   const message = document.createElement('span');
@@ -72,32 +74,34 @@ if (typeof window !== 'undefined') {
 
   function hearMatch(scale, chord) {
     const chordTones = compatibility.pitches(chord.pitch, chord.formula);
-    const run = scalePass(scale.formula, 0);
-    const tones = run.map(({s, p}, index) => ({
-      pitch: scale.key + p,
-      label: index === run.length - 1
-        ? note(s, scale.key).replace(/\d+$/, octave => String(Number(octave) + 1))
-        : note(s, scale.key),
-      degree: s
-    }));
+    const root = chord.pitch > 5 ? chord.pitch - 12 : chord.pitch;
+    const harmony = [...chordTones].map(pitch => root + pitchClass(pitch - chord.pitch));
+    const top = Math.max(...harmony);
+    const lift = 12 * Math.max(0, Math.ceil((top + 2 - scale.key) / 12));
+    const tones = namedTones(
+      scalePass(scale.formula, 0).map(tone => ({...tone, p: tone.p + lift})), scale.key
+    );
     const label = scale.label + ' with ' + chord.label;
     const shared = [...new Set(tones.filter(tone => chordTones.has(pitchClass(tone.pitch))).map(tone => bare(tone.label)))];
-    message.textContent = shared.join(' · ') + ' are all in ' + scale.label + '.';
-    const show = sounding => showPiano(label, tones, false, sounding, chordTones);
+    const sharedNotes = shared.join(' · ') + ' are all in ' + scale.label + '.';
+    const show = sounding => {
+      if (!sounding.length) message.textContent = sharedNotes;
+      showPiano(label, tones, false, sounding, chordTones);
+    };
     listenToMatch({
       label,
       show,
       play(start) {
-        const step = playbackTiming().step;
-        const melody = start + .5;
-        const duration = .5 + (tones.length + 1) * step;
-        for (const pitch of chordTones) {
-          const offset = pitchClass(pitch - chord.pitch);
-          scheduleTone(chord.pitch + offset - 12, start, duration, .55 / chordTones.size);
-        }
+        const {step} = playbackTiming();
+        const lead = Math.max(.7, 3 * step);
+        const melody = start + lead;
+        const duration = lead + (tones.length + 1) * step;
+        atTime(start, () => { message.textContent = 'Chord alone · ' + chord.label; });
+        atTime(melody, () => { message.textContent = 'Scale over chord · ' + scale.label; });
+        scheduleHarmony(harmony, start, duration);
         tones.forEach((tone, index) => {
           const time = melody + index * step;
-          scheduleTone(tone.pitch, time, step, .42);
+          scheduleTone(tone.pitch, time, step, .17, .42);
           atTime(time, () => show([index]));
         });
         return duration;
@@ -105,7 +109,9 @@ if (typeof window !== 'undefined') {
     });
   }
 
-  function matchButton(label, action) {
+  function matchActions(label, action, targetMode, key, index) {
+    const pair = document.createElement('span');
+    pair.className = 'match-actions';
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = label;
@@ -117,7 +123,15 @@ if (typeof window !== 'undefined') {
       button.setAttribute('aria-pressed', 'true');
       action();
     };
-    return button;
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.textContent = 'Open';
+    open.setAttribute('aria-label', 'Open ' + label);
+    open.onclick = () => openRelatedSound(targetMode, key, index);
+    pair.setAttribute('role', 'group');
+    pair.setAttribute('aria-label', label);
+    pair.append(button, open);
+    return pair;
   }
 
   function disclosure(label) {
@@ -144,7 +158,8 @@ if (typeof window !== 'undefined') {
       const pitch = pitchClass(scale.key + semitone(degree));
       for (const chord of ordered) {
         const label = root + (chordSuffixes[chord.name] ?? ' ' + chord.name);
-        cell.append(matchButton(label, () => hearMatch(scale, {...chord, label, pitch})));
+        cell.append(matchActions(label, () => hearMatch(scale, {...chord, label, pitch}),
+          'chords', pitch, chord.index));
       }
       line.append(cell);
       results.append(line);
@@ -158,7 +173,8 @@ if (typeof window !== 'undefined') {
       options.className = 'compatibility-options';
       for (const scale of group.scales) {
         const label = keys[group.key][0] + ' ' + scale.name;
-        options.append(matchButton(label, () => hearMatch({...scale, key:group.key, label}, chord)));
+        options.append(matchActions(label, () => hearMatch({...scale, key:group.key, label}, chord),
+          'scales', group.key, scale.index));
       }
       container.append(options);
     }
@@ -181,18 +197,18 @@ if (typeof window !== 'undefined') {
 
   function refresh() {
     const [name, formula] = currentRows()[Math.max(0, selectedIndex)];
-    const next = [mode, keyIndex, name, formula].join('|');
+    const next = [mode, keyIndex, selectedIndex].join('|');
     const label = keys[keyIndex][0] + ' ' + (mode === 'chords' ? (names[name] || name) : name);
     if (next !== signature) {
       signature = '';
-      toggle.textContent = mode === 'chords' ? 'Compatible scales and modes' : 'Compatible chords';
+      toggle.textContent = 'Related sounds';
       if (!controls.open) return;
       signature = next;
       selectedMatch = null;
       message.textContent = '';
       results.replaceChildren();
       const intro = document.createElement('p');
-      intro.textContent = label + ' · Tap a match to listen.';
+      intro.textContent = label + ' · Tap a name to hear the match, or Open to practice it.';
       results.append(intro);
       if (mode === 'chords') showScales({label, formula, pitch:keyIndex});
       else showChords({label, formula, key:keyIndex});
