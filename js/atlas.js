@@ -33,13 +33,16 @@ function namedTones(tones, key = keyIndex) {
   }));
 }
 function inversionName(i){return i===0?'Root position':`${i}${i===1?'st':i===2?'nd':i===3?'rd':'th'} inversion`}
+function noteName({label}) {
+  return label.replace(/-?\d+$/, '');
+}
 const guitarStrings=[-8,-3,2,7,11,16]; // E2 A2 D3 G3 B3 E4, relative to C3.
 const pitchClass=pitch=>(pitch%12+12)%12;
 let instrument='piano', displayedNotes;
 
 function guitarView(label,tones,sounding,chordTones){
   const root=keys.find(([name])=>label.startsWith(name+' '))[1];
-  const byPitch=new Map(tones.map(tone=>[pitchClass(tone.pitch),tone.label.replace(/-?\d+$/,'')]));
+  const byPitch=new Map(tones.map(tone=>[pitchClass(tone.pitch),noteName(tone)]));
   const active=new Set(sounding.map(index=>pitchClass(tones[index].pitch)));
   const first=0;
   const last=12;
@@ -93,7 +96,7 @@ function showPiano(label,tones,isChord,sounding=[],chordTones=new Set()){
   }
   const title=document.createElement('p');
   title.className='instrument-notes';
-  const notes=tones.map(tone=>tone.label).join(' · ');
+  const notes=tones.map(noteName).join(' · ');
   title.textContent=notes;
   if(instrument==='guitar'){
     panel.replaceChildren(title,guitarView(label,tones,sounding,chordTones));
@@ -108,7 +111,7 @@ function showPiano(label,tones,isChord,sounding=[],chordTones=new Set()){
     key.className=black?'atlas-black':'atlas-white';
     if(black)key.style.left=100*position/whites.length+'%';
     if(tone){
-      key.textContent=tone.label;
+      key.textContent=noteName(tone);
       key.classList.add('atlas-tone');
       if(isChord&&tone.index===0)key.classList.add('atlas-bass');
       if(chordTones.has(pitchClass(pitch)))key.classList.add('atlas-match-tone');
@@ -438,7 +441,7 @@ function addRow([name, formula], index, chapter, chapterRowIndex=0) {
   const degrees = document.createElement('td');
   degrees.textContent = formula.replaceAll('b', '♭').replaceAll('#', '♯');
   const notes = document.createElement('td');
-  notes.textContent = catalogTones(formula, index).map(tone => tone.label).join(' · ');
+  notes.textContent = catalogTones(formula, index).map(noteName).join(' · ');
   row.append(nameCell, degrees, notes);
   rowsElement.append(row);
 }
