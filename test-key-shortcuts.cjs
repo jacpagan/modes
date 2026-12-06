@@ -10,4 +10,7 @@ for(const [letter,index] of Object.entries({C:0,D:2,E:4,F:5,G:7,A:9,B:11})){
   assert.equal(vm.runInContext(`letterKeyIndex('${letter.toLowerCase()}')`,context),index);
 }
 for(const key of ['H','ArrowDown','1',''])assert.equal(vm.runInContext(`letterKeyIndex(${JSON.stringify(key)})`,context),-1);
-console.log('Passed: A–G map to the seven natural Sound Atlas keys.');
+for (const [letter, index] of Object.entries({A:10,B:-1,C:1,D:3,E:-1,F:6,G:8})) {
+  assert.equal(vm.runInContext(`letterKeyIndex('${letter}', true)`, context), index);
+}
+console.log('Passed: letter shortcuts cover all twelve roots.');

@@ -15,7 +15,7 @@
     </header>
     <section class="studio" aria-label="Practice instrument">
       <div class="studio-controls">
-        <label class="key-control">Key <select id="key" aria-keyshortcuts="A B C D E F G"></select></label>
+        <label class="key-control">Key <select id="key" aria-keyshortcuts="A B C D E F G Shift+A Shift+C Shift+D Shift+F Shift+G"></select></label>
         <div class="segments" role="group" aria-label="Practice sounds">
           <button id="chords" type="button" aria-pressed="true">Chords</button>
           <button id="scales" type="button" aria-pressed="false">Scales</button>
@@ -74,7 +74,7 @@
             </select>
           </label>
         </div>
-        <p>A–G changes the key. Space plays or pauses. ↑ ↓ select a sound. ← → change the chord inversion.</p>
+        <p>A–G changes the key. Hold Shift with A, C, D, F, or G to raise it a half step. Space plays or pauses. ↑ ↓ select a sound. ← → change the chord inversion.</p>
       </details>
     </section>
     <section class="catalog" aria-label="Sound catalog">
@@ -86,7 +86,7 @@
   </main>
   <script src="js/audio-compat.js?v=1"></script>
   <script src="js/scale-chapters.js?v=contents-order-27"></script>
-  <script src="js/atlas.js?v=note-names-1"></script>
+  <script src="js/atlas.js?v=shift-roots-1"></script>
   <script src="js/compatibility.js?v=7"></script>
 </body>
 </html>

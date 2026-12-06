@@ -8,9 +8,12 @@ function chapterRows(){return allScaleRows}
 function semitone(s){const [,a,n]=s.match(/^([b#]*)(\d+)$/);const d=Number(n)-1;return [0,2,4,5,7,9,11][d%7]+12*Math.floor(d/7)+[...a].reduce((v,c)=>v+(c==='b'?-1:1),0)}
 const keys=[['C',0],['D♭',1],['D',2],['E♭',3],['E',4],['F',5],['F♯',6],['G',7],['A♭',8],['A',9],['B♭',10],['B',11]];
 let keyIndex=0;
-function letterKeyIndex(key){
-  const letter=key?.toUpperCase();
-  return keys.findIndex(([name])=>name===letter);
+function letterKeyIndex(key, shifted = false) {
+  const letter = key?.toUpperCase();
+  if (!/^[A-G]$/.test(letter)) return -1;
+  const index = keys.findIndex(([name]) => name === letter);
+  if (!shifted) return index;
+  return 'ACDFG'.includes(letter) ? index + 1 : -1;
 }
 function scaleEquivalent(chapter,rowIndex){
   if(!chapter||rowIndex===0)return '';
@@ -546,7 +549,7 @@ function initializeAtlas() {
     }
     const rowButton = event.target.closest?.('[data-pick]');
     if (!rowButton && event.target.closest?.('input, select, textarea, button, summary, [contenteditable], .compatibility-results')) return;
-    const shortcutKey=letterKeyIndex(event.key);
+    const shortcutKey=letterKeyIndex(event.key, event.shiftKey);
     if (shortcutKey!==-1&&!event.metaKey&&!event.ctrlKey&&!event.altKey) {
       event.preventDefault();
       keyIndex=shortcutKey;
